@@ -1,0 +1,2198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AU Visa 48h Shift | 学生ビザシフト管理</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    },
+                    colors: {
+                        visa: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            200: '#bfdbfe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            900: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* モバイル最適化 & Safe Area 対応 */
+        :root {
+            --sat: env(safe-area-inset-top, 0px);
+            --sab: env(safe-area-inset-bottom, 0px);
+        }
+        body {
+            -webkit-tap-highlight-color: transparent;
+            padding-top: var(--sat);
+            padding-bottom: calc(5.5rem + var(--sab));
+            user-select: none;
+        }
+        input, textarea, select {
+            user-select: text;
+        }
+        .pb-safe {
+            padding-bottom: calc(0.75rem + var(--sab));
+        }
+        .bottom-sheet-safe {
+            padding-bottom: calc(1.5rem + var(--sab));
+        }
+        /* 横スクロールバー非表示（タブ用） */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* ボトムシートアニメーション */
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* 長押し時のフィードバック */
+        .shift-card-press {
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        .shift-card-press:active {
+            transform: scale(0.985);
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen">
+
+    <!-- トースト通知コンテナ -->
+    <div id="toast-container" class="fixed top-16 left-4 right-4 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+    <!-- カスタム確認モーダル (confirm()の代替) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[100] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 transform transition-all">
+            <div class="flex items-center gap-3 text-rose-600 mb-2">
+                <div class="p-2 bg-rose-100 rounded-full">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-title" class="text-base font-bold text-slate-900">確認</h3>
+            </div>
+            <p id="confirm-message" class="text-slate-600 text-sm mb-6 leading-relaxed"></p>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="confirm-cancel-btn" class="py-3 rounded-2xl text-sm font-bold text-slate-600 bg-slate-100 active:bg-slate-200 transition-colors">キャンセル</button>
+                <button id="confirm-ok-btn" class="py-3 rounded-2xl text-sm font-bold bg-rose-600 text-white active:bg-rose-700 transition-colors shadow-sm">実行する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- モバイルアプリヘッダー -->
+    <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="bg-visa-600 text-white p-1.5 rounded-xl shadow-xs">
+                    <i data-lucide="shield-check" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm font-extrabold text-slate-900 leading-none tracking-tight">AU Visa Shift</h1>
+                    <span id="header-limit-badge" class="text-[10px] font-semibold text-slate-500">上限: 48.0h / 14日</span>
+                </div>
+            </div>
+
+            <!-- クイックHolidayモード切替スイッチ -->
+            <button id="global-holiday-toggle" type="button" role="switch" aria-checked="false"
+                class="flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all active:scale-95 bg-slate-100 border-slate-200">
+                <i data-lucide="sun" id="global-holiday-icon" class="w-4 h-4 text-slate-400"></i>
+                <span id="global-holiday-text" class="text-xs font-bold text-slate-600">Holiday OFF</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツコンテナ (スマホ幅最適化 max-w-lg) -->
+    <main class="max-w-lg mx-auto px-3.5 pt-3.5 space-y-4">
+
+        <!-- ビザ超過リスク警告バナー（全期間スキャンで超過日がある場合表示） -->
+        <div id="risk-alert-banner" class="hidden bg-rose-600 text-white rounded-2xl p-3.5 shadow-md">
+            <div class="flex items-start gap-2.5">
+                <i data-lucide="alert-octagon" class="w-5 h-5 shrink-0 mt-0.5 animate-pulse"></i>
+                <div class="flex-1 min-w-0">
+                    <h2 class="text-xs font-extrabold">ビザ上限超過リスク検出（タップで基準日へ移動）</h2>
+                    <p class="text-[11px] text-rose-100 mt-0.5 leading-snug">
+                        以下の日を基準日とする過去14日間が上限時間を超えています。
+                    </p>
+                    <div id="risk-dates-list" class="mt-2 flex flex-wrap gap-1.5"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==============================================================
+             VIEW 1: ホーム（ダッシュボード & 14日間シミュレーター）
+             ============================================================== -->
+        <section id="view-home" class="space-y-4">
+
+            <!-- 基準日セレクターカード -->
+            <div class="bg-white rounded-3xl p-4 shadow-xs border border-slate-200/80">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">基準日（フォートナイト最終日）</span>
+                    <button onclick="setTargetDateToday()" class="text-xs font-bold text-visa-600 bg-visa-50 px-2.5 py-1 rounded-full active:bg-visa-100">
+                        今日に戻す
+                    </button>
+                </div>
+
+                <!-- 前日 / 日付ピッカー / 翌日 -->
+                <div class="flex items-center justify-between gap-2 bg-slate-100 p-1.5 rounded-2xl">
+                    <button onclick="shiftTargetDate(-1)" class="w-11 h-10 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-700 active:scale-95 transition-transform" aria-label="前日">
+                        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                    </button>
+                    <div class="flex-1 text-center">
+                        <input type="date" id="target-date-picker" class="bg-transparent text-center font-extrabold text-base text-slate-900 outline-none w-full">
+                        <div id="period-range-text" class="text-[11px] font-medium text-slate-500 -mt-0.5">
+                            集計: 11/28 〜 12/11 (14日間)
+                        </div>
+                    </div>
+                    <button onclick="shiftTargetDate(1)" class="w-11 h-10 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-700 active:scale-95 transition-transform" aria-label="翌日">
+                        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- メインメーター表示 -->
+                <div class="mt-4 pt-3 border-t border-slate-100">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div id="visa-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            制限内（安全）
+                        </div>
+                        <span id="stat-remaining-hours" class="text-sm font-extrabold text-emerald-600">
+                            あと 48.0h 可能
+                        </span>
+                    </div>
+
+                    <div class="flex items-baseline justify-between my-2">
+                        <div>
+                            <span id="stat-restricted-hours" class="text-4xl font-black text-slate-900 tracking-tight">0.0</span>
+                            <span id="stat-limit-display" class="text-sm font-bold text-slate-400 ml-1">/ 48.0 時間</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] text-slate-400 block font-semibold">14日間 見込み給与</span>
+                            <span id="stat-estimated-pay" class="text-xl font-extrabold text-emerald-600">$0</span>
+                        </div>
+                    </div>
+
+                    <!-- プログレスバー -->
+                    <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60">
+                        <div id="hours-progress-bar" class="h-full rounded-full transition-all duration-300 bg-emerald-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- 3カラム内訳ピル -->
+                <div class="grid grid-cols-3 gap-2 mt-4">
+                    <div class="bg-blue-50/80 border border-blue-100 rounded-2xl p-2.5 text-center">
+                        <span class="text-[10px] font-bold text-blue-700 block">確定実績</span>
+                        <span id="stat-actual-hours" class="text-base font-extrabold text-slate-900">0.0h</span>
+                    </div>
+                    <div class="bg-indigo-50/80 border border-indigo-100 rounded-2xl p-2.5 text-center">
+                        <span class="text-[10px] font-bold text-indigo-700 block">シフト予定</span>
+                        <span id="stat-planned-hours" class="text-base font-extrabold text-slate-900">0.0h</span>
+                    </div>
+                    <div class="bg-amber-50/80 border border-amber-200/80 rounded-2xl p-2.5 text-center">
+                        <span class="text-[10px] font-bold text-amber-700 block">☀ Holiday除外</span>
+                        <span id="stat-holiday-hours" class="text-base font-extrabold text-amber-800">0.0h</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 選択中の過去14日間に含まれるシフト一覧（クイック確認） -->
+            <div class="bg-white rounded-3xl p-4 shadow-xs border border-slate-200/80">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <i data-lucide="history" class="w-4 h-4 text-visa-600"></i>
+                        対象14日間のシフト内訳 (<span id="home-period-count">0</span>件)
+                    </h3>
+                    <button onclick="openShiftModal()" class="text-xs font-bold text-visa-600 flex items-center gap-0.5 active:opacity-70">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> 追加
+                    </button>
+                </div>
+                <div id="home-period-shifts" class="space-y-2">
+                    <!-- JSで動的生成 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 2: カレンダー（月間表示 & 日別シフト確認・編集・削除）
+             ============================================================== -->
+        <section id="view-calendar" class="hidden space-y-3">
+            <div class="bg-white rounded-3xl shadow-xs border border-slate-200/80 overflow-hidden">
+                <!-- 月移動ヘッダー -->
+                <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                    <button onclick="changeMonth(-1)" class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 active:scale-95">
+                        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                    </button>
+                    <div class="text-center">
+                        <h3 id="calendar-month-title" class="text-base font-extrabold text-slate-900">2026年 12月</h3>
+                        <p class="text-[10px] text-slate-400">日付タップで14日累計とシフトを確認</p>
+                    </div>
+                    <button onclick="changeMonth(1)" class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 active:scale-95">
+                        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- 凡例バー -->
+                <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-center gap-3 text-[10px] font-semibold text-slate-500">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>安全</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span>85%超注意</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-600"></span>上限超過</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-300 ring-1 ring-amber-500"></span>Holiday</span>
+                </div>
+
+                <!-- 曜日ヘッダー -->
+                <div class="calendar-grid bg-slate-50/70 border-b border-slate-200 text-center text-[11px] font-bold text-slate-500 py-2">
+                    <div class="text-rose-500">日</div>
+                    <div>月</div>
+                    <div>火</div>
+                    <div>水</div>
+                    <div>木</div>
+                    <div>金</div>
+                    <div class="text-blue-500">土</div>
+                </div>
+
+                <!-- カレンダーグリッド -->
+                <div id="calendar-days-grid" class="calendar-grid divide-x divide-y divide-slate-100">
+                    <!-- JSで動的生成 -->
+                </div>
+            </div>
+
+            <!-- 選択した日付の詳細パネル（編集・削除アクセス） -->
+            <div class="bg-white rounded-3xl p-4 shadow-xs border border-slate-200/80">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 block">選択日のシフト詳細</span>
+                        <h4 id="cal-selected-date-title" class="text-sm font-extrabold text-slate-900">2026/12/11 (金)</h4>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="cal-selected-14d-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                            14d: 0.0h
+                        </span>
+                        <button onclick="openShiftModal(null, state.targetDate)" class="px-3 py-1.5 rounded-xl bg-visa-600 text-white text-xs font-bold active:scale-95 flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> 追加
+                        </button>
+                    </div>
+                </div>
+
+                <div id="cal-selected-shifts-list" class="space-y-2">
+                    <!-- JSで動的生成 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 3: シフト一覧（バイト先別タブ & 長押し複数選択・一括操作）
+             ============================================================== -->
+        <section id="view-list" class="hidden space-y-3">
+            <!-- ヘッダー & 選択モード切替ボタン -->
+            <div class="flex items-center justify-between px-1">
+                <div>
+                    <h2 class="text-base font-extrabold text-slate-900">登録済みシフト一覧</h2>
+                    <p class="text-[11px] text-slate-500">カードを長押しで複数選択・一括操作できます</p>
+                </div>
+                <button id="toggle-select-mode-btn" onclick="toggleSelectionMode()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs active:bg-slate-100 flex items-center gap-1.5">
+                    <i data-lucide="check-square" class="w-3.5 h-3.5 text-visa-600"></i>
+                    <span id="select-mode-btn-text">選択</span>
+                </button>
+            </div>
+
+            <!-- バイト先（職場タグ）別フィルタータブ -->
+            <div id="workplace-filter-tabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <!-- JSで動的生成 -->
+            </div>
+
+            <!-- 選択中バイト先のサマリーカード -->
+            <div id="list-summary-bar" class="bg-white rounded-2xl px-4 py-3 border border-slate-200/80 flex items-center justify-between text-xs">
+                <div>
+                    <span class="text-slate-400 font-semibold block text-[10px]">表示中の合計時間</span>
+                    <span id="list-total-hours" class="text-base font-extrabold text-slate-900">0.0 時間</span>
+                    <span class="text-slate-400 ml-1">(<span id="list-total-count">0</span>件)</span>
+                </div>
+                <div class="text-right">
+                    <span class="text-slate-400 font-semibold block text-[10px]">見込み給与合計</span>
+                    <span id="list-total-pay" class="text-base font-extrabold text-emerald-600">$0.00</span>
+                </div>
+            </div>
+
+            <!-- ステータス絞り込みピル -->
+            <div class="flex items-center gap-1.5 text-[11px] font-bold">
+                <button onclick="setListStatusFilter('all')" id="st-filter-all" class="px-3 py-1.5 rounded-full bg-slate-800 text-white">すべて</button>
+                <button onclick="setListStatusFilter('actual')" id="st-filter-actual" class="px-3 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">実績のみ</button>
+                <button onclick="setListStatusFilter('planned')" id="st-filter-planned" class="px-3 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">予定のみ</button>
+                <button onclick="setListStatusFilter('holiday')" id="st-filter-holiday" class="px-3 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">☀ Holiday</button>
+            </div>
+
+            <!-- シフトカードリスト -->
+            <div id="shift-cards-container" class="space-y-2.5 pb-6">
+                <!-- JSで動的生成 -->
+            </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 4: 設定（上限時間 / 職場・時給タグ / Holiday期間 / データ管理）
+             ============================================================== -->
+        <section id="view-settings" class="hidden space-y-4 pb-6">
+
+            <!-- 1. ビザ就労上限時間の設定 -->
+            <div class="bg-white rounded-3xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-visa-100 text-visa-600 rounded-xl">
+                        <i data-lucide="clock" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">14日間の就労上限時間設定</h3>
+                        <p class="text-[11px] text-slate-500">ビザ規定の変更に合わせて上限時間を変更できます</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="relative flex-1">
+                        <input type="number" id="setting-max-hours" step="0.5" min="1" max="336" value="48"
+                            class="w-full px-4 py-3 rounded-2xl bg-slate-100 font-extrabold text-lg text-slate-900 outline-none focus:ring-2 focus:ring-visa-500">
+                        <span class="absolute right-4 top-3.5 text-xs font-bold text-slate-400">時間 / 14日</span>
+                    </div>
+                    <button onclick="saveMaxHoursSetting()" class="px-5 py-3.5 rounded-2xl bg-visa-600 text-white text-xs font-extrabold active:scale-95 transition-transform shadow-xs">
+                        保存
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 職場・時給タグ設定 -->
+            <div class="bg-white rounded-3xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="p-2 bg-emerald-100 text-emerald-600 rounded-xl">
+                            <i data-lucide="briefcase" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">職場・時給タグ設定</h3>
+                            <p class="text-[11px] text-slate-500">平日・週末など時給パターン別に複数登録可能</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 新規職場タグ追加フォーム -->
+                <form id="workplace-form" class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-2.5">
+                    <input type="hidden" id="wp-edit-id">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">職場名 <span class="text-rose-500">*</span></label>
+                            <input type="text" id="wp-name" placeholder="例: City Cafe" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold outline-none focus:border-visa-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">区分ラベル（任意）</label>
+                            <input type="text" id="wp-role" placeholder="例: 平日 / 週末 / 夜勤" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold outline-none focus:border-visa-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 items-end">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">時給 (AUD) <span class="text-rose-500">*</span></label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-2 text-xs font-bold text-slate-400">$</span>
+                                <input type="number" id="wp-rate" step="0.01" min="0" placeholder="28.50" required class="w-full pl-6 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none focus:border-visa-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">タグカラー</label>
+                            <div class="flex items-center gap-1.5 h-8" id="wp-color-picker">
+                                <label class="cursor-pointer"><input type="radio" name="wp-color" value="blue" class="sr-only peer" checked><span class="block w-6 h-6 rounded-full bg-blue-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-blue-500"></span></label>
+                                <label class="cursor-pointer"><input type="radio" name="wp-color" value="emerald" class="sr-only peer"><span class="block w-6 h-6 rounded-full bg-emerald-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-emerald-500"></span></label>
+                                <label class="cursor-pointer"><input type="radio" name="wp-color" value="purple" class="sr-only peer"><span class="block w-6 h-6 rounded-full bg-purple-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-purple-500"></span></label>
+                                <label class="cursor-pointer"><input type="radio" name="wp-color" value="orange" class="sr-only peer"><span class="block w-6 h-6 rounded-full bg-orange-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-orange-500"></span></label>
+                                <label class="cursor-pointer"><input type="radio" name="wp-color" value="pink" class="sr-only peer"><span class="block w-6 h-6 rounded-full bg-pink-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-pink-500"></span></label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 pt-1">
+                        <button type="button" id="wp-cancel-edit-btn" onclick="resetWorkplaceForm()" class="hidden px-3 py-2.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">
+                            キャンセル
+                        </button>
+                        <button type="submit" id="wp-submit-btn" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold active:scale-95 transition-transform">
+                            + 職場タグを追加
+                        </button>
+                    </div>
+                </form>
+
+                <!-- 登録済み職場タグ一覧 -->
+                <div id="workplaces-list" class="space-y-2">
+                    <!-- JSで動的生成 -->
+                </div>
+            </div>
+
+            <!-- 3. Holiday（公式休暇）期間登録 -->
+            <div class="bg-white rounded-3xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-amber-100 text-amber-600 rounded-xl">
+                        <i data-lucide="sun" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Holiday（休暇）期間設定</h3>
+                        <p class="text-[11px] text-slate-500">期間内のシフトは自動的に上限カウント除外になります</p>
+                    </div>
+                </div>
+
+                <form id="holiday-period-form" class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-2.5">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">開始日</label>
+                            <input type="date" id="holiday-start" required class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">終了日</label>
+                            <input type="date" id="holiday-end" required class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 mb-1">休暇名</label>
+                        <input type="text" id="holiday-label" placeholder="例: Term Break / Summer Holiday" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 text-white text-xs font-extrabold active:scale-95 transition-transform">
+                        + Holiday期間を追加
+                    </button>
+                </form>
+
+                <div id="holiday-periods-list" class="space-y-2">
+                    <!-- JSで動的生成 -->
+                </div>
+            </div>
+
+            <!-- 4. バックアップ & リセット -->
+            <div class="bg-white rounded-3xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+                <h3 class="text-xs font-extrabold text-slate-500 uppercase tracking-wider">データ管理</h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="exportDataJSON()" class="py-3 px-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 active:bg-slate-200">
+                        <i data-lucide="download" class="w-4 h-4"></i> JSON書き出し
+                    </button>
+                    <label class="py-3 px-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 active:bg-slate-200 cursor-pointer">
+                        <i data-lucide="upload" class="w-4 h-4"></i> JSON読み込み
+                        <input type="file" accept=".json" class="hidden" onchange="importDataJSON(event)">
+                    </label>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="confirmLoadSampleData()" class="py-2.5 px-3 rounded-2xl bg-visa-50 text-visa-700 text-xs font-bold active:bg-visa-100">
+                        サンプル再読込
+                    </button>
+                    <button onclick="confirmResetAllData()" class="py-2.5 px-3 rounded-2xl bg-rose-50 text-rose-600 text-xs font-bold active:bg-rose-100">
+                        全データ削除
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==============================================================
+         複数選択時の一括操作アクションバー（ボトムナビの上に浮上）
+         ============================================================== -->
+    <div id="bulk-action-bar" class="hidden fixed bottom-20 left-3 right-3 max-w-lg mx-auto bg-slate-900 text-white rounded-2xl p-3 shadow-2xl z-40 border border-slate-700">
+        <div class="flex items-center justify-between mb-2 px-1">
+            <span class="text-xs font-extrabold text-visa-300">
+                <span id="selected-count-badge">0</span> 件選択中
+            </span>
+            <div class="flex items-center gap-3">
+                <button onclick="selectAllVisibleShifts()" class="text-[11px] font-bold text-slate-300 underline">すべて選択</button>
+                <button onclick="exitSelectionMode()" class="text-[11px] font-bold text-slate-400">解除</button>
+            </div>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+            <button onclick="bulkUpdateStatus('actual')" class="py-2 px-1 rounded-xl bg-blue-600 active:bg-blue-700 text-[10px] font-bold flex flex-col items-center gap-0.5">
+                <i data-lucide="check-circle" class="w-4 h-4"></i>
+                実績にする
+            </button>
+            <button onclick="bulkUpdateStatus('planned')" class="py-2 px-1 rounded-xl bg-indigo-600 active:bg-indigo-700 text-[10px] font-bold flex flex-col items-center gap-0.5">
+                <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+                予定にする
+            </button>
+            <button onclick="bulkToggleHoliday()" class="py-2 px-1 rounded-xl bg-amber-500 text-slate-950 active:bg-amber-600 text-[10px] font-bold flex flex-col items-center gap-0.5">
+                <i data-lucide="sun" class="w-4 h-4"></i>
+                Holiday切替
+            </button>
+            <button onclick="confirmBulkDelete()" class="py-2 px-1 rounded-xl bg-rose-600 active:bg-rose-700 text-[10px] font-bold flex flex-col items-center gap-0.5">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                一括削除
+            </button>
+        </div>
+    </div>
+
+    <!-- ==============================================================
+         モバイルボトムナビゲーションバー + 中央フローティング追加ボタン
+         ============================================================== -->
+    <nav class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 pb-safe">
+        <div class="max-w-lg mx-auto px-2 h-16 grid grid-cols-5 items-center relative">
+            <button onclick="switchTab('home')" id="nav-home" class="flex flex-col items-center justify-center gap-0.5 text-visa-600 font-bold">
+                <i data-lucide="home" class="w-5 h-5"></i>
+                <span class="text-[10px]">ホーム</span>
+            </button>
+
+            <button onclick="switchTab('calendar')" id="nav-calendar" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium">
+                <i data-lucide="calendar" class="w-5 h-5"></i>
+                <span class="text-[10px]">カレンダー</span>
+            </button>
+
+            <!-- 中央フローティング追加ボタン -->
+            <div class="flex justify-center">
+                <button onclick="openShiftModal()" aria-label="シフト追加"
+                    class="-mt-7 w-14 h-14 rounded-full bg-visa-600 text-white shadow-lg shadow-visa-600/35 flex items-center justify-center active:scale-90 transition-transform border-4 border-white">
+                    <i data-lucide="plus" class="w-7 h-7 stroke-[2.5]"></i>
+                </button>
+            </div>
+
+            <button onclick="switchTab('list')" id="nav-list" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium">
+                <i data-lucide="list-checks" class="w-5 h-5"></i>
+                <span class="text-[10px]">一覧</span>
+            </button>
+
+            <button onclick="switchTab('settings')" id="nav-settings" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium">
+                <i data-lucide="settings" class="w-5 h-5"></i>
+                <span class="text-[10px]">設定</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==============================================================
+         ボトムシートモーダル：シフト登録・編集・削除
+         ============================================================== -->
+    <div id="shift-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex-col justify-end">
+        <!-- 背景タップで閉じる -->
+        <div class="flex-1" onclick="closeShiftModal()"></div>
+
+        <!-- スライドアップシート本体 -->
+        <div class="bg-white rounded-t-3xl shadow-2xl max-w-lg w-full mx-auto max-h-[92vh] flex flex-col animate-slide-up">
+            <!-- ドラッグハンドル & ヘッダー -->
+            <div class="pt-2.5 pb-3 px-5 border-b border-slate-100 shrink-0">
+                <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3"></div>
+                <div class="flex items-center justify-between">
+                    <h3 id="shift-modal-title" class="text-base font-extrabold text-slate-900">シフト登録</h3>
+                    <button onclick="closeShiftModal()" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- スクロール可能フォーム領域 -->
+            <form id="shift-form" class="p-5 space-y-4 overflow-y-auto bottom-sheet-safe">
+                <input type="hidden" id="shift-id">
+
+                <!-- 1. ステータス（実績 / 予定） -->
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-2xl">
+                    <label class="cursor-pointer">
+                        <input type="radio" name="shift-status" value="actual" class="peer sr-only" checked>
+                        <div class="py-2 rounded-xl text-center text-xs font-extrabold text-slate-500 peer-checked:bg-white peer-checked:text-blue-600 peer-checked:shadow-2xs transition-all">
+                            ✓ 働いた実績
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="shift-status" value="planned" class="peer sr-only">
+                        <div class="py-2 rounded-xl text-center text-xs font-extrabold text-slate-500 peer-checked:bg-white peer-checked:text-indigo-600 peer-checked:shadow-2xs transition-all">
+                            📅 今後の予定
+                        </div>
+                    </label>
+                </div>
+
+                <!-- 2. 職場・時給タグワンタップ選択 -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="text-xs font-extrabold text-slate-700">職場・時給タグから選択</label>
+                        <button type="button" onclick="closeShiftModal(); switchTab('settings');" class="text-[11px] font-bold text-visa-600">
+                            + タグ管理
+                        </button>
+                    </div>
+                    <div id="modal-workplace-tags" class="flex flex-wrap gap-1.5">
+                        <!-- JSで動的生成 -->
+                    </div>
+                </div>
+
+                <!-- 3. 職場名・時給・ボーナス手動入力（タグ選択後も上書き可能） -->
+                <div class="grid grid-cols-12 gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
+                    <div class="col-span-5">
+                        <label class="block text-[10px] font-bold text-slate-500 mb-1">職場名</label>
+                        <input type="text" id="shift-workplace-name" placeholder="職場名" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none focus:border-visa-500">
+                    </div>
+                    <div class="col-span-3">
+                        <label class="block text-[10px] font-bold text-slate-500 mb-1">時給 ($)</label>
+                        <input type="number" id="shift-rate" step="0.01" min="0" placeholder="28.5" oninput="updateFormPreview()" class="w-full px-2 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none focus:border-visa-500">
+                    </div>
+                    <div class="col-span-4">
+                        <label class="block text-[10px] font-bold text-emerald-700 mb-1">ボーナス/手当 (+$)</label>
+                        <input type="number" id="shift-bonus" step="0.01" min="0" placeholder="0" oninput="updateFormPreview()" class="w-full px-2 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-700 outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <!-- 4. 日付 -->
+                <div>
+                    <label class="block text-xs font-extrabold text-slate-700 mb-1">日付</label>
+                    <input type="date" id="shift-date" required onchange="onShiftDateChange()" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-300 text-sm font-bold bg-white outline-none focus:border-visa-500">
+                </div>
+
+                <!-- 5. 開始時間・終了時間・休憩 -->
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">開始</label>
+                        <input type="time" id="shift-start" required value="09:00" onchange="updateFormPreview()" class="w-full px-2 py-2.5 rounded-2xl border border-slate-300 text-sm font-bold bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">終了</label>
+                        <input type="time" id="shift-end" required value="17:00" onchange="updateFormPreview()" class="w-full px-2 py-2.5 rounded-2xl border border-slate-300 text-sm font-bold bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">休憩 (分)</label>
+                        <input type="number" id="shift-break" min="0" max="480" step="5" value="30" onchange="updateFormPreview()" class="w-full px-2.5 py-2.5 rounded-2xl border border-slate-300 text-sm font-bold bg-white">
+                    </div>
+                </div>
+
+                <!-- 実働時間 & 見込み給与プレビュー -->
+                <div class="bg-visa-50/80 border border-visa-100 rounded-2xl px-4 py-2.5 flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] font-bold text-visa-700 block">実働時間</span>
+                        <span id="form-duration-preview" class="text-base font-black text-slate-900">7.50 時間</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-[10px] font-bold text-emerald-700 block">見込み給与 (手当込)</span>
+                        <span id="form-pay-preview" class="text-base font-black text-emerald-600">$0.00</span>
+                    </div>
+                </div>
+
+                <!-- 6. Holiday期間扱いトグル -->
+                <label class="flex items-center justify-between p-3 rounded-2xl bg-amber-50/80 border border-amber-200 cursor-pointer">
+                    <div class="pr-2">
+                        <span class="text-xs font-extrabold text-amber-900 block">☀ Holiday（休暇）期間として扱う</span>
+                        <span class="text-[10px] text-amber-800">ONにすると14日間の上限カウントから除外されます</span>
+                    </div>
+                    <input type="checkbox" id="shift-is-holiday" class="w-5 h-5 rounded text-amber-600 focus:ring-amber-500">
+                </label>
+
+                <!-- 7. 繰り返し設定（新規・編集共通） -->
+                <div id="recurring-section" class="border-t border-slate-100 pt-3">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="shift-is-recurring" onchange="toggleRecurringOptions()" class="w-4 h-4 rounded text-visa-600">
+                        <span class="text-xs font-extrabold text-slate-700 flex items-center gap-1">
+                            <i data-lucide="repeat" class="w-3.5 h-3.5 text-visa-600"></i>
+                            曜日を指定して繰り返す
+                        </span>
+                    </label>
+
+                    <div id="recurring-options" class="hidden mt-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1.5">曜日選択（複数可）</label>
+                            <div class="grid grid-cols-7 gap-1 text-center" id="recurring-weekdays">
+                                <label class="cursor-pointer"><input type="checkbox" value="1" class="peer sr-only"><span class="block py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold peer-checked:bg-visa-600 peer-checked:text-white">月</span></label>
+                                <label class="cursor-pointer"><input type="checkbox" value="2" class="peer sr-only"><span class="block py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold peer-checked:bg-visa-600 peer-checked:text-white">火</span></label>
+                                <label class="cursor-pointer"><input type="checkbox" value="3" class="peer sr-only"><span class="block py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold peer-checked:bg-visa-600 peer-checked:text-white">水</span></label>
+                                <label class="cursor-pointer"><input type="checkbox" value="4" class="peer sr-only"><span class="block py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold peer-checked:bg-visa-600 peer-checked:text-white">木</span></label>
+                                <label class="cursor-pointer"><input type="checkbox" value="5" class="peer sr-only"><span class="block py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold peer-checked:bg-visa-600 peer-checked:text-white">金</span></label>
+                                <label class="cursor-pointer"><input type="checkbox" value="6" class="peer sr-only"><span class="block py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-blue-600 peer-checked:bg-visa-600 peer-checked:text-white">土</span></label>
+                                <label class="cursor-pointer"><input type="checkbox" value="0" class="peer sr-only"><span class="block py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-rose-600 peer-checked:bg-visa-600 peer-checked:text-white">日</span></label>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">頻度</label>
+                                <select id="recurring-interval" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold">
+                                    <option value="1">毎週</option>
+                                    <option value="2">隔週</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">終了日</label>
+                                <input type="date" id="recurring-until" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 8. メモ -->
+                <div>
+                    <label class="block text-xs font-extrabold text-slate-700 mb-1">メモ（任意）</label>
+                    <input type="text" id="shift-memo" placeholder="例: ディナーシフト、トレーニングなど" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-300 text-xs font-medium bg-white outline-none focus:border-visa-500">
+                </div>
+
+                <!-- アクションボタン（編集時は削除ボタンも表示） -->
+                <div class="pt-2 space-y-2">
+                    <button type="submit" class="w-full py-3.5 rounded-2xl bg-visa-600 active:bg-visa-700 text-white font-extrabold text-sm shadow-md transition-all">
+                        保存する
+                    </button>
+                    <button type="button" id="modal-delete-shift-btn" onclick="deleteCurrentEditingShift()" class="hidden w-full py-3 rounded-2xl bg-rose-50 active:bg-rose-100 text-rose-600 font-extrabold text-xs border border-rose-200 transition-colors flex items-center justify-center gap-1.5">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        この予定を削除
+                    </button>
+                    <button type="button" id="modal-delete-future-recurring-btn" onclick="deleteFutureRecurringShifts()" class="hidden w-full py-3 rounded-2xl bg-rose-600 active:bg-rose-700 text-white font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5">
+                        <i data-lucide="calendar-x" class="w-4 h-4"></i>
+                        これ以降の繰り返し予定を削除
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. アプリケーション状態 & 定数
+        // =========================================================================
+        const STORAGE_KEY = 'au_visa_mobile_app_v2';
+
+        const COLOR_STYLES = {
+            blue:    { bg: 'bg-blue-100',    text: 'text-blue-800',    border: 'border-blue-300',    dot: 'bg-blue-500' },
+            emerald: { bg: 'bg-emerald-100', text: 'text-emerald-800', border: 'border-emerald-300', dot: 'bg-emerald-500' },
+            purple:  { bg: 'bg-purple-100',  text: 'text-purple-800',  border: 'border-purple-300',  dot: 'bg-purple-500' },
+            orange:  { bg: 'bg-orange-100',  text: 'text-orange-800',  border: 'border-orange-300',  dot: 'bg-orange-500' },
+            pink:    { bg: 'bg-pink-100',    text: 'text-pink-800',    border: 'border-pink-300',    dot: 'bg-pink-500' }
+        };
+
+        let state = {
+            shifts: [],         // { id, date, start, end, breakMins, workplaceId, workplaceName, rate, bonus, status, isHoliday, memo }
+            workplaces: [],     // { id, name, role, rate, color }
+            holidayPeriods: [], // { id, start, end, label }
+            settings: {
+                maxFortnightHours: 48.0,
+                globalHolidayMode: false
+            },
+            // UI状態
+            activeTab: 'home',
+            targetDate: getTodayStr(),
+            calendarYear: new Date().getFullYear(),
+            calendarMonth: new Date().getMonth(),
+            listWorkplaceFilter: 'all', // 'all' or workplaceName
+            listStatusFilter: 'all',    // 'all' | 'actual' | 'planned' | 'holiday'
+            isSelectionMode: false,
+            selectedShiftIds: new Set(),
+            selectedWorkplaceTagId: null
+        };
+
+        // =========================================================================
+        // 2. 日付・時間・給与計算ユーティリティ
+        // =========================================================================
+        function getTodayStr() {
+            const d = new Date();
+            return formatDateStr(d);
+        }
+
+        function formatDateStr(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function parseDateStr(str) {
+            const [y, m, d] = str.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function addDaysStr(str, days) {
+            const d = parseDateStr(str);
+            d.setDate(d.getDate() + days);
+            return formatDateStr(d);
+        }
+
+        function formatDisplayDate(str, includeYear = false) {
+            const d = parseDateStr(str);
+            const w = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return includeYear ? `${d.getFullYear()}/${mm}/${dd} (${w})` : `${mm}/${dd} (${w})`;
+        }
+
+        function calculateDurationHours(startStr, endStr, breakMins) {
+            if (!startStr || !endStr) return 0;
+            const [sh, sm] = startStr.split(':').map(Number);
+            const [eh, em] = endStr.split(':').map(Number);
+            let startTotal = sh * 60 + sm;
+            let endTotal = eh * 60 + em;
+            if (endTotal < startTotal) endTotal += 24 * 60; // 日跨ぎ対応
+            const mins = Math.max(0, (endTotal - startTotal) - (Number(breakMins) || 0));
+            return Math.round((mins / 60) * 100) / 100;
+        }
+
+        function calculateShiftPay(shift) {
+            const hrs = calculateDurationHours(shift.start, shift.end, shift.breakMins);
+            const rate = Number(shift.rate) || 0;
+            const bonus = Number(shift.bonus) || 0;
+            return Math.round((hrs * rate + bonus) * 100) / 100;
+        }
+
+        function isDateInHolidayPeriod(dateStr) {
+            return state.holidayPeriods.some(p => dateStr >= p.start && dateStr <= p.end);
+        }
+
+        function getWorkplaceColor(shift) {
+            if (shift.workplaceId) {
+                const wp = state.workplaces.find(w => w.id === shift.workplaceId);
+                if (wp && COLOR_STYLES[wp.color]) return COLOR_STYLES[wp.color];
+            }
+            const byName = state.workplaces.find(w => w.name === shift.workplaceName);
+            if (byName && COLOR_STYLES[byName.color]) return COLOR_STYLES[byName.color];
+            return COLOR_STYLES.blue;
+        }
+
+        // =========================================================================
+        // 3. コア集計ロジック（任意基準日から過去14日間）
+        // =========================================================================
+        function calculateFortnightStats(targetDateStr) {
+            const startDateStr = addDaysStr(targetDateStr, -13);
+            const endDateStr = targetDateStr;
+            const maxLimit = Number(state.settings.maxFortnightHours) || 48.0;
+
+            let actualRestricted = 0;
+            let plannedRestricted = 0;
+            let holidayHours = 0;
+            let estimatedPay = 0;
+            const periodShifts = [];
+
+            state.shifts.forEach(s => {
+                if (s.date >= startDateStr && s.date <= endDateStr) {
+                    const hrs = calculateDurationHours(s.start, s.end, s.breakMins);
+                    const pay = calculateShiftPay(s);
+                    estimatedPay += pay;
+
+                    const effHoliday = s.isHoliday || isDateInHolidayPeriod(s.date);
+                    if (effHoliday) {
+                        holidayHours += hrs;
+                    } else if (s.status === 'actual') {
+                        actualRestricted += hrs;
+                    } else {
+                        plannedRestricted += hrs;
+                    }
+                    periodShifts.push({ ...s, hrs, pay, effHoliday });
+                }
+            });
+
+            // 日付降順ソート
+            periodShifts.sort((a, b) => b.date.localeCompare(a.date) || b.start.localeCompare(a.start));
+
+            const totalRestricted = Math.round((actualRestricted + plannedRestricted) * 100) / 100;
+            const remaining = Math.round((maxLimit - totalRestricted) * 100) / 100;
+
+            return {
+                startDateStr,
+                endDateStr,
+                maxLimit,
+                actualRestricted: Math.round(actualRestricted * 100) / 100,
+                plannedRestricted: Math.round(plannedRestricted * 100) / 100,
+                totalRestricted,
+                holidayHours: Math.round(holidayHours * 100) / 100,
+                remaining,
+                estimatedPay: Math.round(estimatedPay * 100) / 100,
+                periodShifts
+            };
+        }
+
+        function detectAllViolationDates() {
+            const maxLimit = Number(state.settings.maxFortnightHours) || 48.0;
+            const violations = [];
+            const today = getTodayStr();
+            let minDate = today;
+            let maxDate = addDaysStr(today, 90);
+
+            state.shifts.forEach(s => {
+                if (s.date < minDate) minDate = s.date;
+                if (s.date > maxDate) maxDate = addDaysStr(s.date, 13);
+            });
+
+            let curr = minDate;
+            while (curr <= maxDate) {
+                const stats = calculateFortnightStats(curr);
+                if (stats.totalRestricted > maxLimit) {
+                    violations.push({ date: curr, hours: stats.totalRestricted });
+                }
+                curr = addDaysStr(curr, 1);
+            }
+            return violations;
+        }
+
+        // =========================================================================
+        // 4. データ保存 & サンプルデータ
+        // =========================================================================
+        function saveData() {
+            try {
+                const payload = {
+                    shifts: state.shifts,
+                    workplaces: state.workplaces,
+                    holidayPeriods: state.holidayPeriods,
+                    settings: state.settings
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) {
+                console.error('Save error:', e);
+                showToast('保存に失敗しました', 'error');
+            }
+        }
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    state.shifts = data.shifts || [];
+                    state.workplaces = data.workplaces || [];
+                    state.holidayPeriods = data.holidayPeriods || [];
+                    state.settings = { ...state.settings, ...(data.settings || {}) };
+                } else {
+                    loadSampleData(false);
+                }
+            } catch (e) {
+                console.error('Load error:', e);
+                loadSampleData(false);
+            }
+        }
+
+        function loadSampleData(notify = true) {
+            const today = getTodayStr();
+            state.workplaces = [
+                { id: 'wp-1', name: 'City Cafe', role: '平日', rate: 25.50, color: 'blue' },
+                { id: 'wp-2', name: 'City Cafe', role: '週末', rate: 30.50, color: 'emerald' },
+                { id: 'wp-3', name: 'Izakaya Sakura', role: 'ディナー', rate: 28.00, color: 'purple' }
+            ];
+
+            state.shifts = [
+                { id: 's-1', date: addDaysStr(today, -10), start: '08:00', end: '15:30', breakMins: 30, workplaceId: 'wp-1', workplaceName: 'City Cafe', rate: 25.50, bonus: 0, status: 'actual', isHoliday: false, memo: 'モーニング〜ランチ' },
+                { id: 's-2', date: addDaysStr(today, -7),  start: '09:00', end: '17:00', breakMins: 30, workplaceId: 'wp-2', workplaceName: 'City Cafe', rate: 30.50, bonus: 15, status: 'actual', isHoliday: false, memo: '週末忙しくてチップ支給' },
+                { id: 's-3', date: addDaysStr(today, -4),  start: '17:00', end: '22:30', breakMins: 30, workplaceId: 'wp-3', workplaceName: 'Izakaya Sakura', rate: 28.00, bonus: 0, status: 'actual', isHoliday: false, memo: 'キッチン補助' },
+                { id: 's-4', date: addDaysStr(today, -1),  start: '08:30', end: '16:00', breakMins: 30, workplaceId: 'wp-1', workplaceName: 'City Cafe', rate: 25.50, bonus: 0, status: 'actual', isHoliday: false, memo: '' },
+                { id: 's-5', date: addDaysStr(today, 1),   start: '09:00', end: '17:00', breakMins: 30, workplaceId: 'wp-2', workplaceName: 'City Cafe', rate: 30.50, bonus: 0, status: 'planned', isHoliday: false, memo: '土曜シフト予定' },
+                { id: 's-6', date: addDaysStr(today, 3),   start: '17:30', end: '22:30', breakMins: 0,  workplaceId: 'wp-3', workplaceName: 'Izakaya Sakura', rate: 28.00, bonus: 0, status: 'planned', isHoliday: false, memo: '' },
+                { id: 's-7', date: addDaysStr(today, 15),  start: '09:00', end: '18:00', breakMins: 60, workplaceId: 'wp-1', workplaceName: 'City Cafe', rate: 25.50, bonus: 0, status: 'planned', isHoliday: true, memo: 'Term Break フル勤務' }
+            ];
+
+            state.holidayPeriods = [
+                { id: 'hol-1', start: addDaysStr(today, 14), end: addDaysStr(today, 28), label: 'Term Break (公式休暇)' }
+            ];
+
+            state.settings.maxFortnightHours = 48.0;
+            saveData();
+            renderAll();
+            if (notify) showToast('サンプルデータを読み込みました', 'success');
+        }
+
+        // =========================================================================
+        // 5. 全体レンダリング制御
+        // =========================================================================
+        function renderAll() {
+            renderHeaderAndGlobalUI();
+            renderViolationBanner();
+            renderHomeView();
+            renderCalendarView();
+            renderListView();
+            renderSettingsView();
+            lucide.createIcons();
+        }
+
+        function renderHeaderAndGlobalUI() {
+            const maxLimit = Number(state.settings.maxFortnightHours) || 48.0;
+            document.getElementById('header-limit-badge').textContent = `上限: ${maxLimit.toFixed(1)}h / 14日`;
+
+            const toggleBtn = document.getElementById('global-holiday-toggle');
+            const toggleIcon = document.getElementById('global-holiday-icon');
+            const toggleText = document.getElementById('global-holiday-text');
+            const isOn = state.settings.globalHolidayMode;
+
+            toggleBtn.setAttribute('aria-checked', isOn);
+            if (isOn) {
+                toggleBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-all active:scale-95 bg-amber-100 border-amber-300 shadow-2xs';
+                toggleIcon.className = 'w-4 h-4 text-amber-600';
+                toggleText.className = 'text-xs font-extrabold text-amber-900';
+                toggleText.textContent = 'Holiday ON';
+            } else {
+                toggleBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-all active:scale-95 bg-slate-100 border-slate-200';
+                toggleIcon.className = 'w-4 h-4 text-slate-400';
+                toggleText.className = 'text-xs font-bold text-slate-600';
+                toggleText.textContent = 'Holiday OFF';
+            }
+        }
+
+        function renderViolationBanner() {
+            const violations = detectAllViolationDates();
+            const banner = document.getElementById('risk-alert-banner');
+            const listEl = document.getElementById('risk-dates-list');
+
+            if (violations.length === 0) {
+                banner.classList.add('hidden');
+                return;
+            }
+
+            banner.classList.remove('hidden');
+            listEl.innerHTML = violations.slice(0, 8).map(v => `
+                <button onclick="selectTargetDate('${v.date}')" class="px-2.5 py-1 rounded-xl bg-white text-rose-700 text-[11px] font-extrabold shadow-2xs active:scale-95">
+                    ${v.date.slice(5).replace('-', '/')} (${v.hours.toFixed(1)}h)
+                </button>
+            `).join('') + (violations.length > 8 ? `<span class="text-[11px] self-center font-bold">他${violations.length - 8}日</span>` : '');
+        }
+
+        // =========================================================================
+        // 6. ホームビュー描画
+        // =========================================================================
+        function renderHomeView() {
+            document.getElementById('target-date-picker').value = state.targetDate;
+            const stats = calculateFortnightStats(state.targetDate);
+            const maxLimit = stats.maxLimit;
+            const warningThreshold = maxLimit * 0.85;
+
+            document.getElementById('period-range-text').textContent =
+                `集計: ${formatDisplayDate(stats.startDateStr)} 〜 ${formatDisplayDate(stats.endDateStr)}`;
+
+            document.getElementById('stat-restricted-hours').textContent = stats.totalRestricted.toFixed(1);
+            document.getElementById('stat-limit-display').textContent = `/ ${maxLimit.toFixed(1)} 時間`;
+            document.getElementById('stat-actual-hours').textContent = `${stats.actualRestricted.toFixed(1)}h`;
+            document.getElementById('stat-planned-hours').textContent = `${stats.plannedRestricted.toFixed(1)}h`;
+            document.getElementById('stat-holiday-hours').textContent = `${stats.holidayHours.toFixed(1)}h`;
+            document.getElementById('stat-estimated-pay').textContent = `$${stats.estimatedPay.toLocaleString('en-AU', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+
+            const remEl = document.getElementById('stat-remaining-hours');
+            const badgeEl = document.getElementById('visa-status-badge');
+            const barEl = document.getElementById('hours-progress-bar');
+
+            const pct = Math.min(100, (stats.totalRestricted / maxLimit) * 100);
+            barEl.style.width = `${pct}%`;
+
+            if (stats.totalRestricted > maxLimit) {
+                remEl.textContent = `${Math.abs(stats.remaining).toFixed(1)}h オーバー！`;
+                remEl.className = 'text-sm font-black text-rose-600';
+                badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800';
+                badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-600 animate-ping"></span> 上限超過リスク`;
+                barEl.className = 'h-full rounded-full transition-all duration-300 bg-rose-600';
+            } else if (stats.totalRestricted >= warningThreshold) {
+                remEl.textContent = `あと ${stats.remaining.toFixed(1)}h 可能`;
+                remEl.className = 'text-sm font-extrabold text-amber-600';
+                badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800';
+                badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> 上限間近（注意）`;
+                barEl.className = 'h-full rounded-full transition-all duration-300 bg-amber-500';
+            } else {
+                remEl.textContent = `あと ${stats.remaining.toFixed(1)}h 可能`;
+                remEl.className = 'text-sm font-extrabold text-emerald-600';
+                badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800';
+                badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 制限内（安全）`;
+                barEl.className = 'h-full rounded-full transition-all duration-300 bg-emerald-500';
+            }
+
+            // 対象14日間のシフト内訳リスト
+            document.getElementById('home-period-count').textContent = stats.periodShifts.length;
+            const listContainer = document.getElementById('home-period-shifts');
+            if (stats.periodShifts.length === 0) {
+                listContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">この14日間に登録されたシフトはありません</p>`;
+            } else {
+                listContainer.innerHTML = stats.periodShifts.map(s => renderCompactShiftRow(s)).join('');
+            }
+        }
+
+        function renderCompactShiftRow(s) {
+            const hrs = calculateDurationHours(s.start, s.end, s.breakMins);
+            const pay = calculateShiftPay(s);
+            const effHoliday = s.isHoliday || isDateInHolidayPeriod(s.date);
+            const c = getWorkplaceColor(s);
+
+            return `
+                <div onclick="openShiftModal('${s.id}')" class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 active:bg-slate-100 cursor-pointer">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-extrabold text-slate-900">${formatDisplayDate(s.date)}</span>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${c.bg} ${c.text}">${escapeHtml(s.workplaceName || '未設定')}</span>
+                            ${effHoliday ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">☀ Holiday</span>' : ''}
+                            ${s.recurrenceId ? '<span class="text-[11px] font-black text-visa-600" title="繰り返し">↺</span>' : ''}
+                            ${s.status === 'planned' ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-700">予定</span>' : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">
+                            ${s.start}〜${s.end} (休憩${s.breakMins}m) ${s.memo ? '・' + escapeHtml(s.memo) : ''}
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="text-sm font-black text-slate-900">${hrs.toFixed(1)}h</div>
+                        <div class="text-[11px] font-bold text-emerald-600">$${pay.toFixed(0)}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // =========================================================================
+        // 7. カレンダービュー描画
+        // =========================================================================
+        function renderCalendarView() {
+            const y = state.calendarYear;
+            const m = state.calendarMonth;
+            document.getElementById('calendar-month-title').textContent = `${y}年 ${m + 1}月`;
+
+            const firstDay = new Date(y, m, 1);
+            const lastDay = new Date(y, m + 1, 0);
+            const startDow = firstDay.getDay();
+            const totalDays = lastDay.getDate();
+
+            const grid = document.getElementById('calendar-days-grid');
+            grid.innerHTML = '';
+
+            const todayStr = getTodayStr();
+            const winStart = addDaysStr(state.targetDate, -13);
+            const winEnd = state.targetDate;
+            const maxLimit = Number(state.settings.maxFortnightHours) || 48.0;
+            const warnLimit = maxLimit * 0.85;
+
+            for (let i = 0; i < startDow; i++) {
+                const empty = document.createElement('div');
+                empty.className = 'bg-slate-50/70 min-h-[68px]';
+                grid.appendChild(empty);
+            }
+
+            for (let d = 1; d <= totalDays; d++) {
+                const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const dayShifts = state.shifts.filter(s => s.date === dateStr);
+                const fStats = calculateFortnightStats(dateStr);
+                const isHoliday = isDateInHolidayPeriod(dateStr);
+                const isTarget = dateStr === state.targetDate;
+                const isInWin = dateStr >= winStart && dateStr <= winEnd;
+                const isToday = dateStr === todayStr;
+
+                let dayTotalHours = 0;
+                dayShifts.forEach(s => dayTotalHours += calculateDurationHours(s.start, s.end, s.breakMins));
+
+                // 14日間ステータスドット色
+                let statusDot = '';
+                if (fStats.totalRestricted > maxLimit) {
+                    statusDot = '<span class="w-2 h-2 rounded-full bg-rose-600"></span>';
+                } else if (fStats.totalRestricted >= warnLimit) {
+                    statusDot = '<span class="w-2 h-2 rounded-full bg-amber-400"></span>';
+                } else if (fStats.totalRestricted > 0) {
+                    statusDot = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>';
+                }
+
+                let cellBg = 'bg-white';
+                if (isTarget) cellBg = 'bg-visa-100/70 ring-2 ring-inset ring-visa-600';
+                else if (isInWin) cellBg = 'bg-blue-50/40';
+                else if (isHoliday) cellBg = 'bg-amber-50/40';
+
+                const cell = document.createElement('div');
+                cell.className = `${cellBg} min-h-[68px] p-1 flex flex-col justify-between cursor-pointer active:bg-slate-100 transition-colors`;
+                cell.onclick = () => selectTargetDate(dateStr);
+
+                cell.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold ${isToday ? 'w-5 h-5 rounded-full bg-visa-600 text-white flex items-center justify-center text-[11px]' : 'text-slate-700'}">
+                            ${d}
+                        </span>
+                        ${statusDot}
+                    </div>
+                    <div class="mt-1 space-y-0.5">
+                        ${dayTotalHours > 0 ? `
+                            <div class="text-[10px] font-extrabold text-center py-0.5 rounded bg-slate-800 text-white">
+                                ${dayTotalHours.toFixed(1)}h
+                            </div>
+                        ` : ''}
+                        <div class="text-[9px] text-center font-semibold ${fStats.totalRestricted > maxLimit ? 'text-rose-600 font-extrabold' : 'text-slate-400'}">
+                            ${fStats.totalRestricted.toFixed(0)}h
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(cell);
+            }
+
+            // 下部の選択日詳細パネル更新
+            const selStats = calculateFortnightStats(state.targetDate);
+            document.getElementById('cal-selected-date-title').textContent = formatDisplayDate(state.targetDate, true);
+            const badge14d = document.getElementById('cal-selected-14d-badge');
+            badge14d.textContent = `14d累計: ${selStats.totalRestricted.toFixed(1)}h / ${maxLimit.toFixed(0)}h`;
+            badge14d.className = selStats.totalRestricted > maxLimit
+                ? 'text-xs font-extrabold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700'
+                : 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700';
+
+            const dayShifts = state.shifts
+                .filter(s => s.date === state.targetDate)
+                .sort((a, b) => a.start.localeCompare(b.start));
+
+            const calListEl = document.getElementById('cal-selected-shifts-list');
+            if (dayShifts.length === 0) {
+                calListEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">この日のシフトはありません。「+ 追加」から登録できます。</p>`;
+            } else {
+                calListEl.innerHTML = dayShifts.map(s => {
+                    const hrs = calculateDurationHours(s.start, s.end, s.breakMins);
+                    const pay = calculateShiftPay(s);
+                    const effHoliday = s.isHoliday || isDateInHolidayPeriod(s.date);
+                    const c = getWorkplaceColor(s);
+                    return `
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                            <div onclick="openShiftModal('${s.id}')" class="flex-1 min-w-0 cursor-pointer">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${c.bg} ${c.text}">${escapeHtml(s.workplaceName || '未設定')}</span>
+                                    <span class="text-xs font-extrabold text-slate-800">${s.start} - ${s.end}</span>
+                                    ${effHoliday ? '<span class="text-[10px] font-bold text-amber-700">☀ Holiday</span>' : ''}
+                                    ${s.recurrenceId ? '<span class="text-[11px] font-black text-visa-600" title="繰り返し">↺</span>' : ''}
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">
+                                    実働 ${hrs.toFixed(1)}h ・ 給与 $${pay.toFixed(2)} ${s.memo ? '・' + escapeHtml(s.memo) : ''}
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="openShiftModal('${s.id}')" class="p-2 rounded-xl bg-white border border-slate-200 text-visa-600 active:bg-visa-50" aria-label="編集">
+                                    <i data-lucide="edit-2" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="confirmDeleteSingleShift('${s.id}')" class="p-2 rounded-xl bg-white border border-slate-200 text-rose-600 active:bg-rose-50" aria-label="削除">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // =========================================================================
+        // 8. シフト一覧ビュー描画（バイト先別タブ & 長押し複数選択）
+        // =========================================================================
+        function getFilteredShiftsForList() {
+            let list = [...state.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.start.localeCompare(a.start));
+
+            if (state.listWorkplaceFilter !== 'all') {
+                list = list.filter(s => (s.workplaceName || '未設定') === state.listWorkplaceFilter);
+            }
+            if (state.listStatusFilter === 'actual') {
+                list = list.filter(s => s.status === 'actual');
+            } else if (state.listStatusFilter === 'planned') {
+                list = list.filter(s => s.status === 'planned');
+            } else if (state.listStatusFilter === 'holiday') {
+                list = list.filter(s => s.isHoliday || isDateInHolidayPeriod(s.date));
+            }
+            return list;
+        }
+
+        function renderListView() {
+            // 1. バイト先別タブ生成（ユニークな職場名一覧）
+            const wpNames = new Set(state.workplaces.map(w => w.name));
+            state.shifts.forEach(s => {
+                if (s.workplaceName) wpNames.add(s.workplaceName);
+            });
+
+            const tabsContainer = document.getElementById('workplace-filter-tabs');
+            const allTabs = ['all', ...Array.from(wpNames)];
+            tabsContainer.innerHTML = allTabs.map(name => {
+                const isActive = state.listWorkplaceFilter === name;
+                const label = name === 'all' ? 'すべてのバイト先' : name;
+                return `
+                    <button onclick="setListWorkplaceFilter('${escapeHtml(name)}')"
+                        class="shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold transition-all ${isActive ? 'bg-visa-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200'}">
+                        ${escapeHtml(label)}
+                    </button>
+                `;
+            }).join('');
+
+            // 2. 選択モードUI更新
+            const selBtn = document.getElementById('toggle-select-mode-btn');
+            const selBtnText = document.getElementById('select-mode-btn-text');
+            const bulkBar = document.getElementById('bulk-action-bar');
+
+            if (state.isSelectionMode) {
+                selBtn.className = 'px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5';
+                selBtnText.textContent = '完了';
+                bulkBar.classList.remove('hidden');
+                document.getElementById('selected-count-badge').textContent = state.selectedShiftIds.size;
+            } else {
+                selBtn.className = 'px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs flex items-center gap-1.5';
+                selBtnText.textContent = '選択';
+                bulkBar.classList.add('hidden');
+            }
+
+            // 3. 絞り込み結果とサマリー計算
+            const filtered = getFilteredShiftsForList();
+            let sumHrs = 0;
+            let sumPay = 0;
+            filtered.forEach(s => {
+                sumHrs += calculateDurationHours(s.start, s.end, s.breakMins);
+                sumPay += calculateShiftPay(s);
+            });
+            document.getElementById('list-total-hours').textContent = `${sumHrs.toFixed(1)} 時間`;
+            document.getElementById('list-total-count').textContent = filtered.length;
+            document.getElementById('list-total-pay').textContent = `$${sumPay.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+            // 4. カード一覧描画
+            const container = document.getElementById('shift-cards-container');
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-3xl p-8 text-center border border-slate-200/80">
+                        <p class="text-xs font-bold text-slate-400">該当するシフトデータがありません</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(s => {
+                const hrs = calculateDurationHours(s.start, s.end, s.breakMins);
+                const pay = calculateShiftPay(s);
+                const effHoliday = s.isHoliday || isDateInHolidayPeriod(s.date);
+                const c = getWorkplaceColor(s);
+                const isSelected = state.selectedShiftIds.has(s.id);
+
+                return `
+                    <div data-shift-id="${s.id}"
+                        class="shift-card-item shift-card-press relative bg-white rounded-2xl p-3.5 border transition-all flex items-center gap-3 cursor-pointer ${isSelected ? 'border-visa-600 bg-visa-50/50 ring-2 ring-visa-500/30' : 'border-slate-200/80 shadow-2xs'}">
+                        ${s.recurrenceId ? '<span class="absolute top-1.5 right-2 text-sm font-black text-visa-600" title="繰り返し">↺</span>' : ''}
+
+                        ${state.isSelectionMode ? `
+                            <div class="shrink-0">
+                                <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-visa-600 border-visa-600 text-white' : 'border-slate-300 bg-white'}">
+                                    ${isSelected ? '<i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>' : ''}
+                                </div>
+                            </div>
+                        ` : ''}
+
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-extrabold text-slate-900">${formatDisplayDate(s.date, true)}</span>
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${c.bg} ${c.text}">${escapeHtml(s.workplaceName || '未設定')}</span>
+                                ${s.status === 'actual'
+                                    ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700">実績</span>'
+                                    : '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700">予定</span>'}
+                                ${effHoliday
+                                    ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">☀ Holiday</span>'
+                                    : ''}
+                            </div>
+                            <div class="text-xs text-slate-600 font-medium mt-1">
+                                ${s.start} 〜 ${s.end} <span class="text-[11px] text-slate-400">(休憩 ${s.breakMins}分)</span>
+                            </div>
+                            ${s.memo ? `<div class="text-[11px] text-slate-400 mt-0.5 truncate">${escapeHtml(s.memo)}</div>` : ''}
+                        </div>
+
+                        <div class="text-right shrink-0">
+                            <div class="text-base font-black text-slate-900">${hrs.toFixed(1)}h</div>
+                            <div class="text-xs font-extrabold text-emerald-600">$${pay.toFixed(2)}</div>
+                            ${Number(s.bonus) > 0 ? `<div class="text-[9px] font-bold text-amber-600">+$${Number(s.bonus)}手当</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 長押し（ロングプレス）とタップのイベントバインド
+            bindShiftCardGestures();
+        }
+
+        function bindShiftCardGestures() {
+            const cards = document.querySelectorAll('.shift-card-item');
+            cards.forEach(card => {
+                const shiftId = card.getAttribute('data-shift-id');
+                let pressTimer = null;
+                let longPressed = false;
+                let startX = 0;
+                let startY = 0;
+
+                const startPress = (e) => {
+                    longPressed = false;
+                    if (e.touches && e.touches[0]) {
+                        startX = e.touches[0].clientX;
+                        startY = e.touches[0].clientY;
+                    }
+                    pressTimer = setTimeout(() => {
+                        longPressed = true;
+                        if (navigator.vibrate) navigator.vibrate(40);
+                        if (!state.isSelectionMode) {
+                            state.isSelectionMode = true;
+                            state.selectedShiftIds.clear();
+                        }
+                        toggleShiftSelection(shiftId);
+                    }, 480);
+                };
+
+                const movePress = (e) => {
+                    if (!pressTimer) return;
+                    if (e.touches && e.touches[0]) {
+                        const dx = Math.abs(e.touches[0].clientX - startX);
+                        const dy = Math.abs(e.touches[0].clientY - startY);
+                        if (dx > 10 || dy > 10) {
+                            clearTimeout(pressTimer);
+                            pressTimer = null;
+                        }
+                    }
+                };
+
+                const cancelPress = () => {
+                    if (pressTimer) {
+                        clearTimeout(pressTimer);
+                        pressTimer = null;
+                    }
+                };
+
+                card.addEventListener('touchstart', startPress, { passive: true });
+                card.addEventListener('touchmove', movePress, { passive: true });
+                card.addEventListener('touchend', cancelPress);
+                card.addEventListener('mousedown', startPress);
+                card.addEventListener('mouseup', cancelPress);
+                card.addEventListener('mouseleave', cancelPress);
+
+                card.addEventListener('click', (e) => {
+                    if (longPressed) {
+                        e.preventDefault();
+                        return;
+                    }
+                    if (state.isSelectionMode) {
+                        toggleShiftSelection(shiftId);
+                    } else {
+                        openShiftModal(shiftId);
+                    }
+                });
+            });
+        }
+
+        function toggleSelectionMode() {
+            state.isSelectionMode = !state.isSelectionMode;
+            state.selectedShiftIds.clear();
+            renderListView();
+            lucide.createIcons();
+        }
+
+        function exitSelectionMode() {
+            state.isSelectionMode = false;
+            state.selectedShiftIds.clear();
+            renderListView();
+            lucide.createIcons();
+        }
+
+        function toggleShiftSelection(id) {
+            if (state.selectedShiftIds.has(id)) {
+                state.selectedShiftIds.delete(id);
+            } else {
+                state.selectedShiftIds.add(id);
+            }
+            renderListView();
+            lucide.createIcons();
+        }
+
+        function selectAllVisibleShifts() {
+            const visible = getFilteredShiftsForList();
+            visible.forEach(s => state.selectedShiftIds.add(s.id));
+            renderListView();
+            lucide.createIcons();
+        }
+
+        function bulkUpdateStatus(newStatus) {
+            if (state.selectedShiftIds.size === 0) {
+                showToast('シフトが選択されていません', 'error');
+                return;
+            }
+            state.shifts.forEach(s => {
+                if (state.selectedShiftIds.has(s.id)) {
+                    s.status = newStatus;
+                }
+            });
+            const count = state.selectedShiftIds.size;
+            saveData();
+            exitSelectionMode();
+            renderAll();
+            showToast(`${count}件のシフトを「${newStatus === 'actual' ? '実績' : '予定'}」に変更しました`, 'success');
+        }
+
+        function bulkToggleHoliday() {
+            if (state.selectedShiftIds.size === 0) {
+                showToast('シフトが選択されていません', 'error');
+                return;
+            }
+            // 選択された中にHolidayでないものがあればすべてHolidayに、すべてHolidayなら解除
+            const selectedShifts = state.shifts.filter(s => state.selectedShiftIds.has(s.id));
+            const anyNotHoliday = selectedShifts.some(s => !s.isHoliday);
+            const targetState = anyNotHoliday;
+
+            selectedShifts.forEach(s => {
+                s.isHoliday = targetState;
+            });
+            const count = selectedShifts.length;
+            saveData();
+            exitSelectionMode();
+            renderAll();
+            showToast(`${count}件のシフトのHoliday設定を${targetState ? 'ON' : 'OFF'}にしました`, 'success');
+        }
+
+        function confirmBulkDelete() {
+            if (state.selectedShiftIds.size === 0) {
+                showToast('削除するシフトを選択してください', 'error');
+                return;
+            }
+            const count = state.selectedShiftIds.size;
+            openConfirmModal(
+                'シフトの一括削除',
+                `選択中の ${count} 件のシフトを削除しますか？この操作は取り消せません。`,
+                () => {
+                    state.shifts = state.shifts.filter(s => !state.selectedShiftIds.has(s.id));
+                    saveData();
+                    exitSelectionMode();
+                    renderAll();
+                    showToast(`${count}件のシフトを削除しました`, 'info');
+                }
+            );
+        }
+
+        // =========================================================================
+        // 9. 設定ビュー描画（上限時間 / 職場タグ / Holiday期間）
+        // =========================================================================
+        function renderSettingsView() {
+            document.getElementById('setting-max-hours').value = state.settings.maxFortnightHours;
+
+            // 職場タグ一覧
+            const wpListEl = document.getElementById('workplaces-list');
+            if (state.workplaces.length === 0) {
+                wpListEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">登録済みの職場タグはありません</p>`;
+            } else {
+                wpListEl.innerHTML = state.workplaces.map(wp => {
+                    const c = COLOR_STYLES[wp.color] || COLOR_STYLES.blue;
+                    return `
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-3.5 h-3.5 rounded-full shrink-0 ${c.dot}"></span>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-extrabold text-slate-900 truncate">
+                                        ${escapeHtml(wp.name)}
+                                        ${wp.role ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${c.bg} ${c.text}">${escapeHtml(wp.role)}</span>` : ''}
+                                    </div>
+                                    <div class="text-[11px] font-bold text-emerald-600">$${Number(wp.rate).toFixed(2)} / 時間</div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="editWorkplace('${wp.id}')" class="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 active:bg-slate-100">
+                                    <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button onclick="deleteWorkplace('${wp.id}')" class="p-2 rounded-xl bg-white border border-slate-200 text-rose-600 active:bg-rose-50">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Holiday期間一覧
+            const holListEl = document.getElementById('holiday-periods-list');
+            if (state.holidayPeriods.length === 0) {
+                holListEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-2">登録されたHoliday期間はありません</p>`;
+            } else {
+                const sorted = [...state.holidayPeriods].sort((a, b) => a.start.localeCompare(b.start));
+                holListEl.innerHTML = sorted.map(h => `
+                    <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-extrabold text-amber-900">${escapeHtml(h.label)}</div>
+                            <div class="text-[11px] text-amber-800">${formatDisplayDate(h.start, true)} 〜 ${formatDisplayDate(h.end, true)}</div>
+                        </div>
+                        <button onclick="deleteHolidayPeriod('${h.id}')" class="p-2 rounded-xl bg-white/80 text-amber-800 active:bg-amber-200">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function saveMaxHoursSetting() {
+            const val = parseFloat(document.getElementById('setting-max-hours').value);
+            if (isNaN(val) || val <= 0) {
+                showToast('有効な時間数を入力してください', 'error');
+                return;
+            }
+            state.settings.maxFortnightHours = val;
+            saveData();
+            renderAll();
+            showToast(`就労上限時間を ${val.toFixed(1)} 時間に設定しました`, 'success');
+        }
+
+        // 職場タグ追加・更新
+        document.getElementById('workplace-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const editId = document.getElementById('wp-edit-id').value;
+            const name = document.getElementById('wp-name').value.trim();
+            const role = document.getElementById('wp-role').value.trim();
+            const rate = parseFloat(document.getElementById('wp-rate').value) || 0;
+            const color = document.querySelector('input[name="wp-color"]:checked').value;
+
+            if (!name) return;
+
+            if (editId) {
+                const idx = state.workplaces.findIndex(w => w.id === editId);
+                if (idx !== -1) {
+                    state.workplaces[idx] = { id: editId, name, role, rate, color };
+                }
+                showToast('職場タグを更新しました', 'success');
+            } else {
+                state.workplaces.push({
+                    id: 'wp-' + Date.now(),
+                    name, role, rate, color
+                });
+                showToast('職場タグを追加しました', 'success');
+            }
+
+            resetWorkplaceForm();
+            saveData();
+            renderAll();
+        });
+
+        function editWorkplace(id) {
+            const wp = state.workplaces.find(w => w.id === id);
+            if (!wp) return;
+            document.getElementById('wp-edit-id').value = wp.id;
+            document.getElementById('wp-name').value = wp.name;
+            document.getElementById('wp-role').value = wp.role || '';
+            document.getElementById('wp-rate').value = wp.rate;
+            const radio = document.querySelector(`input[name="wp-color"][value="${wp.color}"]`);
+            if (radio) radio.checked = true;
+
+            document.getElementById('wp-submit-btn').textContent = '更新する';
+            document.getElementById('wp-cancel-edit-btn').classList.remove('hidden');
+        }
+
+        function resetWorkplaceForm() {
+            document.getElementById('workplace-form').reset();
+            document.getElementById('wp-edit-id').value = '';
+            document.getElementById('wp-submit-btn').textContent = '+ 職場タグを追加';
+            document.getElementById('wp-cancel-edit-btn').classList.add('hidden');
+        }
+
+        function deleteWorkplace(id) {
+            state.workplaces = state.workplaces.filter(w => w.id !== id);
+            saveData();
+            renderAll();
+            showToast('職場タグを削除しました', 'info');
+        }
+
+        // Holiday期間追加・削除
+        document.getElementById('holiday-period-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const start = document.getElementById('holiday-start').value;
+            const end = document.getElementById('holiday-end').value;
+            const label = document.getElementById('holiday-label').value.trim();
+
+            if (end < start) {
+                showToast('終了日は開始日以降にしてください', 'error');
+                return;
+            }
+            state.holidayPeriods.push({ id: 'hol-' + Date.now(), start, end, label });
+            e.target.reset();
+            saveData();
+            renderAll();
+            showToast('Holiday期間を追加しました', 'success');
+        });
+
+        function deleteHolidayPeriod(id) {
+            state.holidayPeriods = state.holidayPeriods.filter(p => p.id !== id);
+            saveData();
+            renderAll();
+            showToast('Holiday期間を削除しました', 'info');
+        }
+
+        // =========================================================================
+        // 10. ナビゲーション & フィルター操作
+        // =========================================================================
+        function switchTab(tab) {
+            state.activeTab = tab;
+            if (tab !== 'list' && state.isSelectionMode) {
+                state.isSelectionMode = false;
+                state.selectedShiftIds.clear();
+            }
+
+            ['home', 'calendar', 'list', 'settings'].forEach(t => {
+                const sec = document.getElementById(`view-${t}`);
+                const nav = document.getElementById(`nav-${t}`);
+                if (t === tab) {
+                    sec.classList.remove('hidden');
+                    nav.className = 'flex flex-col items-center justify-center gap-0.5 text-visa-600 font-extrabold';
+                } else {
+                    sec.classList.add('hidden');
+                    nav.className = 'flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium';
+                }
+            });
+            renderAll();
+        }
+
+        function selectTargetDate(dateStr) {
+            state.targetDate = dateStr;
+            const d = parseDateStr(dateStr);
+            state.calendarYear = d.getFullYear();
+            state.calendarMonth = d.getMonth();
+            renderAll();
+        }
+
+        function shiftTargetDate(delta) {
+            selectTargetDate(addDaysStr(state.targetDate, delta));
+        }
+
+        function setTargetDateToday() {
+            selectTargetDate(getTodayStr());
+        }
+
+        function changeMonth(delta) {
+            let m = state.calendarMonth + delta;
+            let y = state.calendarYear;
+            if (m < 0) { m = 11; y--; }
+            else if (m > 11) { m = 0; y++; }
+            state.calendarMonth = m;
+            state.calendarYear = y;
+            renderCalendarView();
+            lucide.createIcons();
+        }
+
+        function setListWorkplaceFilter(wpName) {
+            state.listWorkplaceFilter = wpName;
+            renderListView();
+            lucide.createIcons();
+        }
+
+        function setListStatusFilter(st) {
+            state.listStatusFilter = st;
+            ['all', 'actual', 'planned', 'holiday'].forEach(k => {
+                const btn = document.getElementById(`st-filter-${k}`);
+                btn.className = k === st
+                    ? 'px-3 py-1.5 rounded-full bg-slate-800 text-white'
+                    : 'px-3 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200';
+            });
+            renderListView();
+            lucide.createIcons();
+        }
+
+        document.getElementById('global-holiday-toggle').addEventListener('click', () => {
+            state.settings.globalHolidayMode = !state.settings.globalHolidayMode;
+            saveData();
+            renderHeaderAndGlobalUI();
+            showToast(
+                state.settings.globalHolidayMode
+                    ? 'HolidayモードをONにしました（新規シフトは上限カウント除外になります）'
+                    : 'HolidayモードをOFFにしました',
+                'info'
+            );
+        });
+
+        document.getElementById('target-date-picker').addEventListener('change', (e) => {
+            if (e.target.value) selectTargetDate(e.target.value);
+        });
+
+        // =========================================================================
+        // 11. ボトムシートモーダル（シフト登録・編集・削除）
+        // =========================================================================
+        function renderModalWorkplaceTags() {
+            const container = document.getElementById('modal-workplace-tags');
+            if (state.workplaces.length === 0) {
+                container.innerHTML = `<span class="text-[11px] text-slate-400">設定タブから職場・時給タグを登録できます</span>`;
+                return;
+            }
+            container.innerHTML = state.workplaces.map(wp => {
+                const c = COLOR_STYLES[wp.color] || COLOR_STYLES.blue;
+                const isSelected = state.selectedWorkplaceTagId === wp.id;
+                return `
+                    <button type="button" onclick="applyWorkplaceTag('${wp.id}')"
+                        class="px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all flex items-center gap-1.5 ${isSelected ? `${c.bg} ${c.text} ${c.border} ring-2 ring-offset-1 ring-slate-400` : 'bg-white border-slate-200 text-slate-700'}">
+                        <span class="w-2 h-2 rounded-full ${c.dot}"></span>
+                        <span>${escapeHtml(wp.name)}${wp.role ? ` (${escapeHtml(wp.role)})` : ''}</span>
+                        <span class="opacity-75">$${Number(wp.rate).toFixed(2)}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function applyWorkplaceTag(wpId) {
+            const wp = state.workplaces.find(w => w.id === wpId);
+            if (!wp) return;
+            state.selectedWorkplaceTagId = wp.id;
+            document.getElementById('shift-workplace-name').value = wp.name;
+            document.getElementById('shift-rate').value = wp.rate;
+            renderModalWorkplaceTags();
+            updateFormPreview();
+        }
+
+        function openShiftModal(shiftId = null, presetDate = null) {
+            const modal = document.getElementById('shift-modal');
+            const form = document.getElementById('shift-form');
+            const title = document.getElementById('shift-modal-title');
+            const recSection = document.getElementById('recurring-section');
+            const delBtn = document.getElementById('modal-delete-shift-btn');
+            const delFutureBtn = document.getElementById('modal-delete-future-recurring-btn');
+
+            form.reset();
+            delBtn.classList.add('hidden');
+            delFutureBtn.classList.add('hidden');
+            document.getElementById('shift-is-recurring').checked = false;
+            document.getElementById('recurring-options').classList.add('hidden');
+            state.selectedWorkplaceTagId = null;
+
+            if (shiftId) {
+                const s = state.shifts.find(item => item.id === shiftId);
+                if (!s) return;
+                title.textContent = 'シフトの編集';
+                document.getElementById('shift-id').value = s.id;
+                document.querySelector(`input[name="shift-status"][value="${s.status}"]`).checked = true;
+                state.selectedWorkplaceTagId = s.workplaceId || null;
+                document.getElementById('shift-workplace-name').value = s.workplaceName || '';
+                document.getElementById('shift-rate').value = s.rate || '';
+                document.getElementById('shift-bonus').value = s.bonus || '';
+                document.getElementById('shift-date').value = s.date;
+                document.getElementById('shift-start').value = s.start;
+                document.getElementById('shift-end').value = s.end;
+                document.getElementById('shift-break').value = s.breakMins;
+                document.getElementById('shift-is-holiday').checked = s.isHoliday;
+                document.getElementById('shift-memo').value = s.memo || '';
+
+                recSection.classList.remove('hidden');
+                delBtn.classList.remove('hidden');
+                if (s.recurrenceId) {
+                    document.getElementById('shift-is-recurring').checked = true;
+                    const meta = s.recurrence || {};
+                    const days = Array.isArray(meta.weekdays)
+                        ? meta.weekdays
+                        : [...new Set(state.shifts.filter(x => x.recurrenceId === s.recurrenceId).map(x => parseDateStr(x.recurrenceDate || x.date).getDay()))];
+                    document.querySelectorAll('#recurring-weekdays input').forEach(cb => cb.checked = days.includes(Number(cb.value)));
+                    document.getElementById('recurring-interval').value = String(meta.interval || 1);
+                    document.getElementById('recurring-until').value = meta.until || addDaysStr(s.date, 28);
+                    document.getElementById('recurring-options').classList.remove('hidden');
+                } else {
+                    document.getElementById('recurring-until').value = addDaysStr(s.date, 28);
+                }
+                if (s.recurrenceId) {
+                    delFutureBtn.classList.remove('hidden');
+                }
+            } else {
+                title.textContent = 'シフト登録';
+                document.getElementById('shift-id').value = '';
+                const dStr = presetDate || state.targetDate || getTodayStr();
+                document.getElementById('shift-date').value = dStr;
+
+                const defStatus = dStr > getTodayStr() ? 'planned' : 'actual';
+                document.querySelector(`input[name="shift-status"][value="${defStatus}"]`).checked = true;
+
+                // 最初の職場タグを自動選択して利便性向上
+                if (state.workplaces.length > 0) {
+                    const firstWp = state.workplaces[0];
+                    state.selectedWorkplaceTagId = firstWp.id;
+                    document.getElementById('shift-workplace-name').value = firstWp.name;
+                    document.getElementById('shift-rate').value = firstWp.rate;
+                }
+
+                document.getElementById('shift-bonus').value = '';
+                document.getElementById('shift-start').value = '09:00';
+                document.getElementById('shift-end').value = '17:00';
+                document.getElementById('shift-break').value = '30';
+                document.getElementById('shift-is-holiday').checked = state.settings.globalHolidayMode || isDateInHolidayPeriod(dStr);
+                document.getElementById('recurring-until').value = addDaysStr(dStr, 28);
+
+                recSection.classList.remove('hidden');
+                delBtn.classList.add('hidden');
+            }
+
+            renderModalWorkplaceTags();
+            updateFormPreview();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeShiftModal() {
+            const modal = document.getElementById('shift-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function onShiftDateChange() {
+            const dStr = document.getElementById('shift-date').value;
+            if (!dStr) return;
+            document.getElementById('shift-is-holiday').checked = state.settings.globalHolidayMode || isDateInHolidayPeriod(dStr);
+            if (!document.getElementById('shift-id').value) {
+                document.getElementById('recurring-until').value = addDaysStr(dStr, 28);
+            }
+        }
+
+        function updateFormPreview() {
+            const start = document.getElementById('shift-start').value;
+            const end = document.getElementById('shift-end').value;
+            const brk = document.getElementById('shift-break').value;
+            const rate = parseFloat(document.getElementById('shift-rate').value) || 0;
+            const bonus = parseFloat(document.getElementById('shift-bonus').value) || 0;
+
+            const hrs = calculateDurationHours(start, end, brk);
+            const pay = hrs * rate + bonus;
+
+            document.getElementById('form-duration-preview').textContent = `${hrs.toFixed(2)} 時間`;
+            document.getElementById('form-pay-preview').textContent = `$${pay.toFixed(2)}`;
+        }
+
+        function toggleRecurringOptions() {
+            const checked = document.getElementById('shift-is-recurring').checked;
+            const box = document.getElementById('recurring-options');
+            if (checked) {
+                box.classList.remove('hidden');
+                const dVal = document.getElementById('shift-date').value;
+                if (dVal) {
+                    const dow = String(parseDateStr(dVal).getDay());
+                    const cb = document.querySelector(`#recurring-weekdays input[value="${dow}"]`);
+                    if (cb) cb.checked = true;
+                }
+            } else {
+                box.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('shift-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = document.getElementById('shift-id').value;
+            const status = document.querySelector('input[name="shift-status"]:checked').value;
+            const workplaceName = document.getElementById('shift-workplace-name').value.trim() || 'バイト先';
+            const rate = parseFloat(document.getElementById('shift-rate').value) || 0;
+            const bonus = parseFloat(document.getElementById('shift-bonus').value) || 0;
+            const date = document.getElementById('shift-date').value;
+            const start = document.getElementById('shift-start').value;
+            const end = document.getElementById('shift-end').value;
+            const breakMins = parseInt(document.getElementById('shift-break').value, 10) || 0;
+            const isHoliday = document.getElementById('shift-is-holiday').checked;
+            const memo = document.getElementById('shift-memo').value.trim();
+            const isRecurring = document.getElementById('shift-is-recurring').checked;
+            const selectedDows = Array.from(document.querySelectorAll('#recurring-weekdays input:checked')).map(c => Number(c.value));
+            const intervalWeeks = Number(document.getElementById('recurring-interval').value) || 1;
+            const untilDate = document.getElementById('recurring-until').value;
+
+            if (isRecurring && (selectedDows.length === 0 || !untilDate || untilDate < date)) {
+                showToast(selectedDows.length === 0 ? '繰り返す曜日を選択してください' : '終了日は開始日以降にしてください', 'error');
+                return;
+            }
+
+            const baseFields = {
+                start, end, breakMins,
+                workplaceId: state.selectedWorkplaceTagId,
+                workplaceName, rate, bonus, status, isHoliday, memo
+            };
+
+            if (id) {
+                const idx = state.shifts.findIndex(s => s.id === id);
+                if (idx === -1) return;
+                const old = state.shifts[idx];
+                const oldRecurrenceId = old.recurrenceId || null;
+                const nominalDate = old.recurrenceDate || old.date;
+                const recurrenceChanged = isRecurring && oldRecurrenceId && (
+                    !old.recurrence ||
+                    JSON.stringify([...(old.recurrence.weekdays || [])].sort()) !== JSON.stringify([...selectedDows].sort()) ||
+                    Number(old.recurrence.interval || 1) !== intervalWeeks ||
+                    (old.recurrence.until || '') !== untilDate
+                );
+
+                // 日付変更はこの1件だけに適用し、繰り返しの基準日は変更しない。
+                state.shifts[idx] = { ...old, ...baseFields, date };
+
+                if (oldRecurrenceId && !isRecurring) {
+                    // この予定以降の繰り返しを終了し、過去分は維持する。
+                    state.shifts = state.shifts.filter(x => x.recurrenceId !== oldRecurrenceId || (x.recurrenceDate || x.date) < nominalDate || x.id === id);
+                    const current = state.shifts.find(x => x.id === id);
+                    if (current) { delete current.recurrenceId; delete current.recurrence; delete current.recurrenceDate; }
+                } else if (isRecurring && oldRecurrenceId && recurrenceChanged) {
+                    const recurrence = { weekdays: selectedDows, interval: intervalWeeks, until: untilDate, anchorDate: old.recurrence?.anchorDate || nominalDate };
+                    state.shifts = state.shifts.filter(x => x.recurrenceId !== oldRecurrenceId || (x.recurrenceDate || x.date) <= nominalDate);
+                    const current = state.shifts.find(x => x.id === id);
+                    Object.assign(current, { recurrenceId: oldRecurrenceId, recurrence, recurrenceDate: nominalDate });
+                    generateRecurringShifts(current, recurrence, nominalDate, true);
+                } else if (isRecurring && !oldRecurrenceId) {
+                    const recurrenceId = 'r-' + Date.now();
+                    const recurrence = { weekdays: selectedDows, interval: intervalWeeks, until: untilDate, anchorDate: date };
+                    const current = state.shifts.find(x => x.id === id);
+                    Object.assign(current, { recurrenceId, recurrence, recurrenceDate: date });
+                    generateRecurringShifts(current, recurrence, date, true);
+                }
+                showToast('シフトを更新しました', 'success');
+            } else {
+                const newShift = { id: 's-' + Date.now(), date, ...baseFields };
+                if (!isRecurring) {
+                    state.shifts.push(newShift);
+                    showToast('シフトを登録しました', 'success');
+                } else {
+                    const recurrenceId = 'r-' + Date.now();
+                    const recurrence = { weekdays: selectedDows, interval: intervalWeeks, until: untilDate, anchorDate: date };
+                    Object.assign(newShift, { recurrenceId, recurrence, recurrenceDate: date });
+                    state.shifts.push(newShift);
+                    generateRecurringShifts(newShift, recurrence, date, false);
+                    const count = state.shifts.filter(x => x.recurrenceId === recurrenceId).length;
+                    showToast(`${count}件のシフトを一括登録しました`, 'success');
+                }
+            }
+
+            saveData();
+            closeShiftModal();
+            renderAll();
+        });
+
+        function generateRecurringShifts(sourceShift, recurrence, fromNominalDate, includeFromDate) {
+            const anchor = recurrence.anchorDate || fromNominalDate;
+            let curr = addDaysStr(fromNominalDate, 1);
+            let count = 0;
+            while (curr <= recurrence.until && count < 400) {
+                const cObj = parseDateStr(curr);
+                const anchorObj = parseDateStr(anchor);
+                const cWeek = new Date(cObj); cWeek.setDate(cObj.getDate() - cObj.getDay());
+                const aWeek = new Date(anchorObj); aWeek.setDate(anchorObj.getDate() - anchorObj.getDay());
+                const diffWeeks = Math.round((cWeek - aWeek) / (7 * 24 * 60 * 60 * 1000));
+                if (diffWeeks >= 0 && diffWeeks % Number(recurrence.interval || 1) === 0 && recurrence.weekdays.includes(cObj.getDay())) {
+                    state.shifts.push({
+                        ...sourceShift,
+                        id: 's-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+                        date: curr,
+                        recurrenceDate: curr,
+                        recurrenceId: sourceShift.recurrenceId,
+                        recurrence: { ...recurrence },
+                        isHoliday: sourceShift.isHoliday || isDateInHolidayPeriod(curr)
+                    });
+                    count++;
+                }
+                curr = addDaysStr(curr, 1);
+            }
+            return count;
+        }
+
+        function confirmDeleteSingleShift(id) {
+            const s = state.shifts.find(item => item.id === id);
+            if (!s) return;
+            openConfirmModal(
+                'シフトの削除確認',
+                `${formatDisplayDate(s.date, true)} の「${s.workplaceName || 'シフト'} (${s.start}〜${s.end})」を削除してもよろしいですか？`,
+                () => {
+                    state.shifts = state.shifts.filter(item => item.id !== id);
+                    saveData();
+                    closeShiftModal();
+                    renderAll();
+                    showToast('シフトを削除しました', 'info');
+                }
+            );
+        }
+
+        function deleteCurrentEditingShift() {
+            const id = document.getElementById('shift-id').value;
+            if (id) confirmDeleteSingleShift(id);
+        }
+
+        function deleteFutureRecurringShifts() {
+            const id = document.getElementById('shift-id').value;
+            const currentShift = state.shifts.find(item => item.id === id);
+            if (!currentShift || !currentShift.recurrenceId) return;
+
+            const futureCount = state.shifts.filter(item =>
+                item.recurrenceId === currentShift.recurrenceId &&
+                item.date >= currentShift.date
+            ).length;
+
+            openConfirmModal(
+                '繰り返し予定の削除確認',
+                `${formatDisplayDate(currentShift.date, true)} 以降の繰り返し予定 ${futureCount} 件を削除します。この操作は取り消せません。よろしいですか？`,
+                () => {
+                    state.shifts = state.shifts.filter(item =>
+                        item.recurrenceId !== currentShift.recurrenceId ||
+                        item.date < currentShift.date
+                    );
+                    saveData();
+                    closeShiftModal();
+                    renderAll();
+                    showToast(`${futureCount}件の繰り返し予定を削除しました`, 'info');
+                }
+            );
+        }
+
+        // =========================================================================
+        // 12. バックアップ / リセット / UIヘルパー
+        // =========================================================================
+        function exportDataJSON() {
+            const blob = new Blob([JSON.stringify({
+                shifts: state.shifts,
+                workplaces: state.workplaces,
+                holidayPeriods: state.holidayPeriods,
+                settings: state.settings
+            }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `au_visa_shifts_${getTodayStr()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('バックアップファイルを書き出しました', 'success');
+        }
+
+        function importDataJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.shifts)) {
+                        state.shifts = data.shifts;
+                        state.workplaces = data.workplaces || [];
+                        state.holidayPeriods = data.holidayPeriods || [];
+                        if (data.settings) state.settings = { ...state.settings, ...data.settings };
+                        saveData();
+                        renderAll();
+                        showToast('データを復元しました', 'success');
+                    }
+                } catch (err) {
+                    showToast('無効なJSONファイルです', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function confirmLoadSampleData() {
+            openConfirmModal('サンプルデータ読込', '現在のデータを上書きしてデモ用サンプルを読み込みますか？', () => loadSampleData(true));
+        }
+
+        function confirmResetAllData() {
+            openConfirmModal('全データ削除', 'すべてのシフト・職場タグ・Holiday期間を削除しますか？', () => {
+                state.shifts = [];
+                state.workplaces = [];
+                state.holidayPeriods = [];
+                saveData();
+                renderAll();
+                showToast('全データを削除しました', 'info');
+            });
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+            el.className = `${bg} text-white px-4 py-2.5 rounded-2xl shadow-lg text-xs font-bold max-w-sm text-center transition-all duration-300 opacity-0 -translate-y-2`;
+            el.textContent = msg;
+            container.appendChild(el);
+            requestAnimationFrame(() => el.classList.remove('opacity-0', '-translate-y-2'));
+            setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        function openConfirmModal(title, message, onOk) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            const close = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+            okBtn.onclick = () => { close(); onOk(); };
+            cancelBtn.onclick = close;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // =========================================================================
+        // 13. 起動時初期化
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
